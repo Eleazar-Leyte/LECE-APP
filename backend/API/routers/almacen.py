@@ -1341,3 +1341,39 @@ async def descargar_reporte(id_entrega: str, user: dict = Depends(current_user))
     finally:
         if db_manager:
             db_manager.close()
+
+
+# =============================================================================
+# MODULO PARA LA APP MOVIL, DESCARGA EL INVENTARIOO DEL EN CUSTODIA DEL TÉCNICO
+# =============================================================================
+
+@router.get("/tecnico/inventario")
+async def obtener_inventario_tecnico(area: str, exp_tecnico: str, user: dict = Depends(current_user)):
+    """Devuelve ONTs, MODEMs y Misceláneos en custodia de un técnico específico."""
+    db = None
+    try:
+        db = DatabaseManager('Almacen_construcción')
+
+        # 1. ONTs
+        q_ont = 'SELECT "Numero de Serie" as numero_serie, modelo, cantidad FROM "ONT en Campo" WHERE area = %s AND "Expediente Técnico" = %s'
+        onts = db.execute_query(q_ont, (area, exp_tecnico))
+
+        # 2. MODEMs
+        q_mod = 'SELECT "Numero de Serie" as numero_serie, modelo, cantidad FROM modem_en_campo WHERE area = %s AND "Expediente Técnico" = %s'
+        modems = db.execute_query(q_mod, (area, exp_tecnico))
+
+        # 3. Misceláneos
+        q_misc = """
+            SELECT "Numero de Serie" as numero_serie, descripcion as modelo, SUM(cantidad) as cantidad 
+            FROM miselaneo_en_campo 
+            WHERE area = %s AND "Expediente Técnico" = %s
+            GROUP BY "Numero de Serie", descripcion
+        """
+        misc = db.execute_query(q_misc, (area, exp_tecnico))
+
+        return {"onts": onts, "modems": modems, "misc": misc}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        if db:
+            db.close()
