@@ -1,4 +1,5 @@
 import os
+from typing import Optional
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from pydantic import BaseModel
@@ -30,6 +31,8 @@ class User(BaseModel):
     rol: str
     estado: bool
     id_area: int
+    area_name: str
+    cope: Optional[str] = None
 
 
 class UserDB(User):
@@ -44,10 +47,12 @@ def search_user_db(username: str):
     db_manager = None
     try:
         db_manager = DatabaseManager('Personal')
+        # Hacemos el JOIN con personal_o usando el id_personal_operativo
         query = '''
-            SELECT u.*, a."Nombre del Área" 
+            SELECT u.*, a."Nombre del Área", po."Cope" as tecnico_cope
             FROM usuarios u 
             LEFT JOIN areas a ON u.id_area = a.id 
+            LEFT JOIN personal_o po ON u.id_personal_operativo = po.id
             WHERE u.usuario = %s AND u.estado = TRUE
         '''
         user_data = db_manager.execute_query(query, (username,))
@@ -61,6 +66,8 @@ def search_user_db(username: str):
             rol=user_data[0]['rol'],
             estado=user_data[0]['estado'],
             id_area=user_data[0]['id_area'],
+            area_name=user_data[0]['Nombre del Área'],
+            cope=user_data[0].get('tecnico_cope', ''),  # <-- Obtenemos el cope
             password=user_data[0]['contraseña']
         )
     except Exception as e:
@@ -84,7 +91,9 @@ def search_user(username: str):
         name=user_data.name,
         rol=user_data.rol,
         estado=user_data.estado,
-        id_area=user_data.id_area
+        id_area=user_data.id_area,
+        area_name=user_data.area_name,
+        cope=user_data.cope
     )
 
 
@@ -156,17 +165,20 @@ async def login(form: OAuth2PasswordRequestForm = Depends()):
         "name": user.name,
         "rol": user.rol,
         "area_id": user.id_area,
-        "area_name": area_name
+        "area_name": area_name,
+        "cope": user.cope
     }
 
-    return {"access_token": jwt.encode(access_token_payload, SECRET, algorithm=ALGORITHM),
-            "token_type": "bearer",
-            "user_info": {
-                "name": user.name,
-                "rol": user.rol,
-                "area": user.id_area,
-                "area_name": area_name
-    }
+    return {
+        "access_token": jwt.encode(access_token_payload, SECRET, algorithm=ALGORITHM),
+        "token_type": "bearer",
+        "user_info": {
+            "name": user.name,
+            "rol": user.rol,
+            "area": user.id_area,
+            "area_name": area_name,
+            "cope": user.cope
+        }
     }
 
 
