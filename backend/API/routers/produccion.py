@@ -4,7 +4,7 @@ from pydantic import BaseModel
 from typing import List, Optional
 from datetime import datetime
 import psycopg2
-from psycopg2 import sql
+from psycopg2 import sql, Binary
 
 from .auth import current_user
 from db.database_Manager import DatabaseManager
@@ -23,7 +23,7 @@ class RegistroProduccion(BaseModel):
     folio_pisa: str
     telefono: str
     tipo_tarea: str
-    cantidad_mts: str
+    cantidad_mts: Optional[str] = "0"
     numero_serie: str
     modelo: str
     fecha_posteo: str
@@ -35,10 +35,10 @@ class ProduccionCreate(BaseModel):
     registros: List[RegistroProduccion]
 
 
-def obtener_imagen_almacen(db_almacen: DatabaseManager, numero_serie: str, tipo_produccion: str) -> bytes:
-    """Busca la imagen del equipo ÚNICAMENTE en las tablas de campo."""
+def obtener_datos_equipo(db_almacen: DatabaseManager, numero_serie: str, tipo_produccion: str):
+    """Busca la imagen y el modelo del equipo ÚNICAMENTE en las tablas de campo."""
     if not numero_serie:
-        return b""
+        return b"", None
 
     tablas_a_buscar = []
     if tipo_produccion in ["fibra_optica", "quejas"]:
@@ -48,13 +48,17 @@ def obtener_imagen_almacen(db_almacen: DatabaseManager, numero_serie: str, tipo_
 
     for tabla in tablas_a_buscar:
         try:
-            query = f'SELECT imagen FROM {tabla} WHERE "Numero de Serie" = %s LIMIT 1'
+            # Consultamos tanto la imagen como el modelo
+            query = f'SELECT imagen, modelo FROM {tabla} WHERE "Numero de Serie" = %s LIMIT 1'
             resultado = db_almacen.execute_query(query, (numero_serie,))
-            if resultado and resultado[0]["imagen"]:
-                return bytes(resultado[0]["imagen"])
+            if resultado:
+                imagen = bytes(resultado[0]["imagen"]
+                               ) if resultado[0]["imagen"] else b""
+                modelo = resultado[0]["modelo"]
+                return imagen, modelo
         except Exception:
             continue
-    return b""  # Retorna bytes vacíos si no encuentra imagen
+    return b"", None
 
 
 @router.post("/guardar", status_code=status.HTTP_201_CREATED)
@@ -82,16 +86,20 @@ async def guardar_produccion(payload: ProduccionCreate, user: dict = Depends(cur
                     f"Tipo de producción inválido: {reg.tipo_produccion}")
                 continue
 
-            # Formatear fecha (de dd/MM/yyyy a datetime)
+            # Formatear fecha (soportar dd/MM/yyyy y yyyy-MM-dd)
+            fecha_dt = None
             try:
                 fecha_dt = datetime.strptime(reg.fecha_posteo, "%d/%m/%Y")
             except ValueError:
-                errores.append(
-                    f"Fecha inválida en folio {reg.folio_pisa}: {reg.fecha_posteo}")
-                continue
+                try:
+                    fecha_dt = datetime.strptime(reg.fecha_posteo, "%Y-%m-%d")
+                except ValueError:
+                    errores.append(
+                        f"Fecha inválida en folio {reg.folio_pisa}: {reg.fecha_posteo}")
+                    continue
 
             # Obtener imagen (si aplica)
-            imagen_bytes = obtener_imagen_almacen(
+            imagen_bytes, modelo_bd = obtener_datos_equipo(
                 db_almacen, reg.numero_serie, reg.tipo_produccion)
 
             # Configurar columnas
@@ -110,8 +118,9 @@ async def guardar_produccion(payload: ProduccionCreate, user: dict = Depends(cur
             valores = [
                 reg.folio_pisa, reg.telefono, reg.tipo_tarea,
                 reg.cantidad_mts, reg.numero_serie if reg.numero_serie else None,
-                reg.modelo if reg.modelo else None,
-                imagen_bytes, reg.exp_tecnico, payload.area,  # <-- USAMOS reg.exp_tecnico
+                modelo_bd if modelo_bd else reg.modelo,  # <-- Usamos el modelo real de la BD
+                Binary(imagen_bytes),
+                reg.exp_tecnico, payload.area,
                 payload.cope, fecha_dt
             ]
 
