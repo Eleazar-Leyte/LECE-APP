@@ -18,8 +18,8 @@ router = APIRouter(
 
 class RegistroProduccion(BaseModel):
     tipo_produccion: str
-    exp_tecnico: str       # <-- MOVIDO AQUÍ
-    tecnico_id: Optional[int] = None  # <-- MOVIDO AQUÍ
+    exp_tecnico: str
+    tecnico_id: Optional[int] = None
     folio_pisa: str
     telefono: str
     tipo_tarea: str
