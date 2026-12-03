@@ -1,6 +1,10 @@
+import uuid
+
 from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QMessageBox
-import uuid
+from PyQt6.QtWidgets import QDialog, QVBoxLayout, QLabel
+from PyQt6.QtGui import QPixmap
+from PyQt6.QtCore import Qt
 
 from desktop.modules.Almacenes.almacen_ui import AlmacenUI
 from desktop.modules.Almacenes.api_worker import ApiWorker
@@ -18,7 +22,9 @@ from desktop.modules.Almacenes.controllers.recibir_panel_controller import Recib
 
 
 class AreaLoaderWorker(ApiWorker):
-    """Worker específico para cargar áreas (señales personalizadas)"""
+    """
+    Worker específico para cargar áreas (señales personalizadas)
+    """
     areas_loaded = pyqtSignal(list)
     error_occurred = pyqtSignal(str)
 
@@ -297,9 +303,6 @@ class AlmacenController:
 
     def _mostrar_dialogo_imagen(self, img_data, identificador):
         """Muestra la imagen en un diálogo modal"""
-        from PyQt6.QtWidgets import QDialog, QVBoxLayout, QLabel
-        from PyQt6.QtGui import QPixmap
-        from PyQt6.QtCore import Qt
 
         if not img_data:
             QMessageBox.information(

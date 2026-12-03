@@ -22,9 +22,60 @@ class AlmacenPanelController(BasePanelController):
         self.btn_guardar = self.panel.findChild(
             QPushButton, "almacen_btn_guardar")
 
+        if self.ln_ns:
+            self.ln_ns.editingFinished.connect(self._buscar_por_serie)
+
         if self.btn_guardar:
             self.btn_guardar.clicked.connect(self._guardar)
         self._cargar_codigos_ax()
+
+    def _buscar_por_serie(self):
+        """Busca el equipo por serie para autocompletar los campos."""
+        serie = self.ln_ns.text().strip()
+        if not serie:
+            return
+
+        area = self.main.almacen.str_area.currentText()
+        cope = self.main.almacen.str_cope.currentText()
+
+        if not area or not cope or cope == "Seleccionar":
+            return
+
+        # Hacemos la petición al endpoint existente
+        self.main._run_api_task(
+            method="GET",
+            endpoint=f"/almacen/almacen?area={area}&cope={cope}&numero_serie={serie}",
+            data=None,
+            callback_success=self._on_busqueda_autollenado,
+            callback_error=lambda e: None)
+
+    def _on_busqueda_autollenado(self, data):
+        if not data:
+            # Si no existe, limpiamos los campos para que el usuario los llene
+            self.texedit_descripcion.clear()
+            self.str_codigosap.clear()
+            self.str_codigoax.setCurrentIndex(0)
+            return
+
+        item = data[0]  # Tomamos el primer resultado
+
+        # Autocompletar los campos
+        self.texedit_descripcion.setPlainText(item.get("descripcion", ""))
+        self.str_codigosap.setText(item.get("codigo_catalogo", ""))
+
+        # Buscar el código AX en el combo
+        codigo_ax = item.get("codigo_ax", "")
+        index_ax = self.str_codigoax.findText(codigo_ax)
+        if index_ax >= 0:
+            self.str_codigoax.setCurrentIndex(index_ax)
+
+        # Si quieres, puedes autocompletar la cantidad sumando lo que ya hay
+        # self.ln_cantidad.setText(str(item.get("cantidad", 1)))
+
+        # Poner el cursor en la cantidad para que el usuario solo escriba eso
+        if self.ln_cantidad:
+            self.ln_cantidad.setFocus()
+            self.ln_cantidad.selectAll()
 
     def _cargar_codigos_ax(self):
         """Obtiene el catálogo de la API y llena el ComboBox."""
