@@ -723,8 +723,10 @@ async def crear_almacen(item: AlmacenCreate, user: dict = Depends(current_user))
                     UPDATE almacen SET cantidad = %s
                     WHERE id = %s
                 '''
-                db_manager.execute_query(
-                    query_update, (nueva_cantidad, existente[0]['id']), fetch=False)
+                # CORRECCIÓN CRÍTICA: Usar get_cursor para que haga COMMIT
+                with db_manager.get_cursor('Almacen_construcción') as cursor:
+                    cursor.execute(
+                        query_update, (nueva_cantidad, existente[0]['id']))
 
                 # Recuperar el registro actualizado
                 actualizado = db_manager.execute_query(
