@@ -1,0 +1,33 @@
+name: lece_mobile
+description: "App móvil para técnicos LECE."
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: any
+  cupertino_icons: ^1.0.6
+
+  # Conexión a la API
+  dio: ^5.4.0
+  flutter_secure_storage: ^9.0.0
+  provider: ^6.1.1
+  http: ^1.6.0
+
+  # PDF
+  pdf: ^3.11.0
+  printing: ^5.15.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/logo.png
