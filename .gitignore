@@ -50,3 +50,19 @@ local.properties
 *.bak
 *.dump
 *.backup
+# LECE-APP - Exclusiones heredadas
+backup_*
+Entregas/
+reports/
+model/
+.vscode/
+upx/
+shared/
+hooks/
+postgres_dlls/
+tuf-metadata/
+tuf-targets/
+backend/API/reportes_entregas
+scripts/
+modules/__init__.py
+config.json
