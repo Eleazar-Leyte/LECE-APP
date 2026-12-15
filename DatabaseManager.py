@@ -8,37 +8,6 @@ load_dotenv()
 
 
 class DatabaseManager:
-    # Configuración centralizada de las bases de datos
-    # _db_configs = {
-    #     'Personal': {
-    #         'dbname': 'Personal',
-    #         'user': "postgres",
-    #         'password': 'Leyte13579',
-    #         'host': 'localhost',
-    #         'port': 5432
-    #     },
-    #     'Áreas': {
-    #         'dbname': 'areas',
-    #         'user': "postgres",
-    #         'password': 'Leyte13579',
-    #         'host': 'localhost',
-    #         'port': 5432
-    #     },
-    #     'Almacen_construcción': {
-    #         'dbname': 'almacen_construccion',
-    #         'user': "postgres",
-    #         'password': 'Leyte13579',
-    #         'host': 'localhost',
-    #         'port': 5432
-    #     },
-    #     'Producción': {
-    #         'dbname': 'produccion',
-    #         'user': "postgres",
-    #         'password': 'Leyte13579',
-    #         'host': 'localhost',
-    #         'port': 5432
-    #     },
-    # }
     _db_configs = {
         'Personal': {
             'dsn': os.getenv('DB_PERSONAL_URL')
