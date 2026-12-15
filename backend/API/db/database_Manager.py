@@ -65,7 +65,7 @@ class DatabaseManager:
             self.connection = psycopg2.connect(
                 dsn,
                 connect_timeout=10,
-                application_name="LECE-APP"
+                application_name=f"LECE-APP | {self.db_name}"
             )
 
         except psycopg2.Error:
