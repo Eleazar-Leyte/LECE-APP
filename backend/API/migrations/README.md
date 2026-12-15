@@ -1,11 +1,10 @@
 # Migraciones PostgreSQL - LECE-APP
 
-Las migraciones se organizan por base de datos:
-
-- personal: Personal
-- areas: areas
-- almacen: almacen_construccion
-- produccion: produccion
+## Bases de datos
+- Personal
+- areas
+- almacen_construccion
+- produccion
 
 ## Migraciones registradas
 
@@ -24,6 +23,4 @@ Las migraciones se organizan por base de datos:
 
 ## Alcance
 
-Las migraciones actuales requieren las tablas previamente creadas.
-El esquema inicial completo de las cuatro bases de datos
-queda pendiente de incorporar.
+El esquema inicial completo queda pendiente de incorporar.
