@@ -1,10 +1,12 @@
 import uuid
-
+import os
 from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QMessageBox
 from PyQt6.QtWidgets import QDialog, QVBoxLayout, QLabel
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtCore import Qt
+from dotenv import load_dotenv
+
 
 from desktop.modules.Almacenes.almacen_ui import AlmacenUI
 from desktop.modules.Almacenes.api_worker import ApiWorker
@@ -19,6 +21,8 @@ from desktop.modules.Almacenes.controllers.catalogo_panel_controller import Cata
 from desktop.modules.Almacenes.controllers.movimiento_panel_controller import MovimientoPanelController
 from desktop.modules.Almacenes.controllers.entrega_panel_controller import EntregaPanelController
 from desktop.modules.Almacenes.controllers.recibir_panel_controller import RecibirPanelController
+
+load_dotenv()  # Cargar variables de entorno desde .env
 
 
 class AreaLoaderWorker(ApiWorker):
@@ -68,7 +72,7 @@ class AlmacenController:
             self.almacen.close()
             return
 
-        self.api_url = "http://localhost:8000"
+        self.api_url = os.getenv("API_URL", "http://localhost:8000")
         self.access_token = usuario_actual["access_token"]
         self.headers = {
             "Authorization": f"Bearer {self.access_token}",

@@ -7,10 +7,13 @@ import pandas as pd
 from PyQt6.QtWidgets import QMessageBox, QTableWidget, QTableWidgetItem, QListWidgetItem, QFileDialog, QProgressDialog
 from PyQt6.QtCore import Qt, QThread, pyqtSignal, QObject
 from PyQt6.QtGui import QColor
+from dotenv import load_dotenv
 
 from desktop.modules.Montaje.montaje_ui import MontajeUI, ExportarDialog
 from desktop.modules.Almacenes.api_worker import ApiWorker
 from TableManager import TableManager
+
+load_dotenv()
 
 
 class MontajeController:
@@ -29,7 +32,7 @@ class MontajeController:
             return
 
         # Configuración API
-        self.api_url = "http://localhost:8000"
+        self.api_url = os.getenv("API_URL", "http://localhost:8000")
         self.access_token = usuario_actual["access_token"]
         self.headers = {
             "Authorization": f"Bearer {self.access_token}",

@@ -1,9 +1,13 @@
 import uuid
+import os
 from PyQt6.QtWidgets import QMessageBox, QInputDialog, QLineEdit, QTableWidgetItem
 from PyQt6.QtCore import Qt
+from dotenv import load_dotenv
 
 from desktop.modules.usuarios.usuarios_ui import UsuariosUI
 from desktop.modules.Almacenes.api_worker import ApiWorker
+
+load_dotenv()  # Cargar variables de entorno desde .env
 
 
 class UsuariosController:
@@ -13,7 +17,7 @@ class UsuariosController:
         self.ui.closing.connect(self.cleanup_workers)
         self.ui.showMaximized()
 
-        self.api_url = "http://localhost:8000"
+        self.api_url = os.getenv("API_URL", "http://localhost:8000")
         self.access_token = usuario_actual["access_token"]
         self.headers = {
             "Authorization": f"Bearer {self.access_token}",

@@ -1,7 +1,11 @@
 import uuid
+import os
 from PyQt6.QtWidgets import QMessageBox, QTableWidgetItem
 from desktop.modules.A_P_Administrativo.personal_admin_ui import PersonalAdminUI
 from desktop.modules.Almacenes.api_worker import ApiWorker
+from dotenv import load_dotenv
+
+load_dotenv()  # Cargar variables de entorno desde .envWS
 
 
 class PersonalAdminController:
@@ -11,7 +15,7 @@ class PersonalAdminController:
         self.ui.closing.connect(self.cleanup_workers)
         self.ui.showMaximized()
 
-        self.api_url = "http://localhost:8000"
+        self.api_url = os.getenv("API_URL", "http://localhost:8000")
         self.headers = {
             "Authorization": f"Bearer {usuario_actual['access_token']}", "Content-Type": "application/json"}
         self.active_workers = {}

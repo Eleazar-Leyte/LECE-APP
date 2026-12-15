@@ -1,12 +1,16 @@
 import base64
 import requests
+import os
 from PyQt6.QtWidgets import QMessageBox, QFileDialog, QFileDialog, QDialog
 from PyQt6.QtGui import QPixmap, QIcon, QPainter, QPainterPath
 from PyQt6.QtCore import Qt
+from dotenv import load_dotenv
 
 from desktop.modules.ajustes.ajustes_ui import AjustesUI
 from desktop.modules.ajustes.settings_manager import SettingsManager
 from desktop.modules.ajustes.editor_foto import EditorFotoDialog
+
+load_dotenv()  # Cargar variables de entorno desde .env
 
 
 class AjustesController:
@@ -34,7 +38,7 @@ class AjustesController:
             self.ajustes.str_tema.setCurrentIndex(index_tema)
 
         self.ajustes.ln_api_url.setText(
-            self.config.get("api_url", "http://localhost:8000"))
+            self.config.get(os.getenv("API_URL", "http://localhost:8000")))
         self.ajustes.chk_notificaciones.setChecked(
             self.config.get("notificaciones", True))
 

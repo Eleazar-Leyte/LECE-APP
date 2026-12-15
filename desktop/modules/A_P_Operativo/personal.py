@@ -1,11 +1,17 @@
-from PyQt6.QtCore import QThread, pyqtSignal, QTimer
-from PyQt6 import QtWidgets, uic
-from PyQt6.QtWidgets import QFileDialog, QMessageBox
 import pandas as pd
 import requests
 import json
+import os
+from dotenv import load_dotenv
+
+from PyQt6.QtCore import QThread, pyqtSignal, QTimer
+from PyQt6 import QtWidgets, uic
+from PyQt6.QtWidgets import QFileDialog, QMessageBox
+
 from TableManager import TableManager
 from desktop.modules.A_P_Operativo.personal_ui import PersonalUI
+
+load_dotenv()  # Cargar variables de entorno desde .env
 
 
 class AreaLoaderThread(QThread):
@@ -53,7 +59,7 @@ class Personal:
             return
 
         # URL base de la API
-        self.api_url = "http://localhost:8000"
+        self.api_url = os.getenv("API_URL", "http://localhost:8000")
         self.access_token = usuario_actual["access_token"]
         # Headers para las solicitudes API
         self.headers = {
@@ -429,7 +435,6 @@ class Personal:
 
 
 ### ___________________Formulario para Agregar personal___________________###
-
 
     def mostrar_formulario(self):
         """

@@ -1,11 +1,15 @@
 import uuid
+import os
 from PyQt6.QtWidgets import QMessageBox
 from PyQt6.QtCharts import QChart, QBarSeries, QBarSet, QBarCategoryAxis, QValueAxis, QPieSeries, QLineSeries, QDateTimeAxis
 from PyQt6.QtGui import QPainter, QColor, QFont
 from PyQt6.QtCore import Qt, QDateTime
+from dotenv import load_dotenv
 
 from desktop.modules.reportes.reportes_ui import ReportesUI
 from desktop.modules.Almacenes.api_worker import ApiWorker
+
+load_dotenv()  # Cargar variables de entorno desde .env
 
 
 class ReportesController:
@@ -20,7 +24,7 @@ class ReportesController:
             self.reportes.close()
             return
 
-        self.api_url = "http://localhost:8000"
+        self.api_url = os.getenv("API_URL", "http://localhost:8000")
         self.access_token = usuario_actual["access_token"]
         self.headers = {
             "Authorization": f"Bearer {self.access_token}",

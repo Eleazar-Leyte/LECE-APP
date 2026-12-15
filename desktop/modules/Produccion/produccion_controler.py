@@ -1,12 +1,16 @@
 import uuid
+import os
 from PyQt6.QtWidgets import (QMessageBox, QCalendarWidget, QDialog, QVBoxLayout,
                              QTableWidgetItem, QLabel, QComboBox, QSizePolicy, QPushButton)
 from PyQt6.QtCore import Qt, QSize
 from PyQt6.QtGui import QPixmap, QIcon
+from dotenv import load_dotenv
 
 from desktop.modules.Produccion.produccion_ui import ProduccionUI
 from TableManager import TableManager
 from desktop.modules.Almacenes.api_worker import ApiWorker
+
+load_dotenv()  # Cargar variables de entorno desde .env
 
 
 class ProduccionController:
@@ -21,7 +25,7 @@ class ProduccionController:
             self.produccion.close()
             return
 
-        self.api_url = "http://localhost:8000"
+        self.api_url = os.getenv("API_URL", "http://localhost:8000")
         self.access_token = usuario_actual["access_token"]
         self.headers = {
             "Authorization": f"Bearer {self.access_token}",

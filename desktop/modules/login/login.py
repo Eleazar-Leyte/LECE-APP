@@ -1,5 +1,6 @@
 from PyQt6.QtWidgets import QMessageBox
 from PyQt6.QtCore import QTimer
+from dotenv import load_dotenv
 
 # Importamos nuestra nueva UI
 from desktop.modules.login.login_ui import LoginUI
@@ -10,6 +11,8 @@ import sys
 import json
 import requests
 
+load_dotenv()
+
 
 class Login():
     def __init__(self):
@@ -18,7 +21,8 @@ class Login():
 
         self.initGUI()
         self.login.error_mesage.setText("")
-        self.api_url = "http://localhost:8000/login"
+        api_base = os.getenv("API_URL", "http://localhost:8000")
+        self.api_url = f"{api_base}/login"
 
         # 2. Mostramos la ventana
         self.login.show()
