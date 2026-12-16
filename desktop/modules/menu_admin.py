@@ -15,7 +15,7 @@ class MenuAdmin(QObject):
         super().__init__()
         self.usuario_actual = usuario_actual
         self.ui = MainMenuUI()
-        self.ui.show()
+        # Mostrar la ventana después de construir su encabezado y tarjetas.
 
         # Configurar UI con datos del usuario
         self.setup_ui()
@@ -30,7 +30,9 @@ class MenuAdmin(QObject):
         self.ui.setup_header(
             user_name=self.usuario_actual["name"],
             user_role=self.usuario_actual["rol"],
-            user_area=self.usuario_actual["area"]
+            user_area=self.usuario_actual.get("area_name") or "Sin área asignada",
+            user_company=self.usuario_actual.get("empresa_nombre") or "Sin empresa",
+            global_admin=self.usuario_actual.get("es_admin_global", False)
         )
 
         # Añadir tarjetas de menú según el rol

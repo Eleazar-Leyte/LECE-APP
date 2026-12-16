@@ -9,6 +9,7 @@ from PyQt6 import QtWidgets, uic
 from PyQt6.QtWidgets import QFileDialog, QMessageBox
 
 from TableManager import TableManager
+from desktop.modules.login.auth_client import BearerAuth, safe_http_error
 from desktop.modules.A_P_Operativo.personal_ui import PersonalUI
 
 load_dotenv()  # Cargar variables de entorno desde .env
@@ -30,7 +31,8 @@ class AreaLoaderThread(QThread):
             response = requests.get(
                 f"{self.api_url}/personal/areas",
                 headers=self.headers,
-                timeout=30
+                auth=BearerAuth(self.usuario_actual["access_token"]),
+                timeout=30, allow_redirects=False
             )
 
             if response.status_code == 200:
@@ -38,10 +40,10 @@ class AreaLoaderThread(QThread):
                 self.areas_loaded.emit(areas)
             else:
                 self.error_occurred.emit(
-                    f"Error {response.status_code}: {response.text}")
+                    safe_http_error(response, "Consulta de áreas"))
 
         except Exception as e:
-            self.error_occurred.emit(f"Error cargando áreas: {str(e)}")
+            self.error_occurred.emit("No se pudo comunicar con la API al cargar áreas.")
 
 
 class Personal:
@@ -59,11 +61,10 @@ class Personal:
             return
 
         # URL base de la API
-        self.api_url = os.getenv("API_URL", "http://localhost:8000")
+        self.api_url = (usuario_actual.get("api_base_url") or os.getenv("API_URL", "http://localhost:8000")).strip().rstrip("/")
         self.access_token = usuario_actual["access_token"]
         # Headers para las solicitudes API
         self.headers = {
-            "Authorization": f"Bearer {self.access_token}",
             "Content-Type": "application/json"
         }
 
@@ -71,10 +72,8 @@ class Personal:
         self.setup_connections()
 
         # Iniciar carga de áreas en segundo plano
-        self.cargar_areas_background()
-
-        # Mostrar indicador de carga
         self.mostrar_indicador_carga()
+        self.cargar_areas_background()
 
     def setup_connections(self):
         self.personal.btn_agregar.clicked.connect(self.mostrar_formulario)
@@ -108,11 +107,11 @@ class Personal:
         try:
             url = f"{self.api_url}{endpoint}"
             if metodo == "GET":
-                response = requests.get(url, headers=self.headers)
+                response = requests.get(url, headers=self.headers, auth=BearerAuth(self.access_token), timeout=30)
             elif metodo == "POST":
-                response = requests.post(url, headers=self.headers, json=datos)
+                response = requests.post(url, headers=self.headers, auth=BearerAuth(self.access_token), json=datos, timeout=30)
             elif metodo == "DELETE":
-                response = requests.delete(url, headers=self.headers)
+                response = requests.delete(url, headers=self.headers, auth=BearerAuth(self.access_token), timeout=30)
             else:
                 raise ValueError(f"Método {metodo} no soportado")
 
@@ -120,7 +119,7 @@ class Personal:
             if response.status_code == 401:
                 # self.token_expired.emit()  # Comentado si no está definido
                 QMessageBox.critical(self.personal, "Error",
-                                     "Token expirado o no válido")
+                                     safe_http_error(response, "Personal"))
                 return None
             elif response.status_code == 500:
                 # Mostrar el mensaje de error del servidor
@@ -161,9 +160,9 @@ class Personal:
 
     def mostrar_indicador_carga(self):
         """Muestra un indicador de carga mientras se cargan las áreas"""
+        self.personal.str_area.setEnabled(False)
         self.personal.str_area.clear()
         self.personal.str_area.addItem("Cargando áreas...")
-        self.personal.str_area.setEnabled(False)
 
     def cargar_areas_background(self):
         """Inicia la carga de áreas en un hilo separado"""
@@ -179,7 +178,6 @@ class Personal:
     def on_areas_loaded(self, areas):
         """Callback cuando las áreas se cargan exitosamente"""
         self.personal.str_area.clear()
-        self.personal.str_area.setEnabled(True)
 
         if self.usuario_actual['rol'] == 'Admin':
             for area in areas:
@@ -190,6 +188,7 @@ class Personal:
             area_name = self.usuario_actual.get('area_name', f'Área {area_id}')
             self.personal.str_area.addItem(area_name, area_id)
 
+        self.personal.str_area.setEnabled(True)
         # Cargar copes automáticamente si hay un área seleccionada
         QTimer.singleShot(100, self.cargar_copes_automatico)
 
@@ -200,8 +199,8 @@ class Personal:
 
     def on_area_load_error(self, error_msg):
         """Callback cuando hay error cargando áreas"""
+        self.personal.str_area.setEnabled(False)
         self.personal.str_area.clear()
-        self.personal.str_area.setEnabled(True)
         self.personal.str_area.addItem("Error al cargar áreas")
 
         # Mostrar error después de un breve delay para que la UI esté lista
@@ -213,6 +212,8 @@ class Personal:
         """
         Actualiza los copes usando la información del área seleccionada
         """
+        if not self.personal.str_area.isEnabled():
+            return
         # Obtener el ID del área seleccionada
         if self.usuario_actual['rol'] == 'Admin':
             area_id = self.personal.str_area.currentData()

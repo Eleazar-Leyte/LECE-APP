@@ -1,4 +1,5 @@
 import base64
+from html import escape
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QGridLayout, QPushButton,
     QLabel, QVBoxLayout, QHBoxLayout, QScrollArea, QSizePolicy
@@ -61,7 +62,7 @@ class MainMenuUI(QMainWindow):
         self.btn_logout = None
         self.menu_cards = []
 
-    def setup_header(self, user_name, user_role, user_area):
+    def setup_header(self, user_name, user_role, user_area, user_company=None, global_admin=False):
         """Configura el encabezado con información del usuario"""
         # Limpiar layout existente
         while self.header_layout.count():
@@ -107,11 +108,18 @@ class MainMenuUI(QMainWindow):
             self.lbl_avatar.setStyleSheet(
                 "background-color: #E0E0E0; border-radius: 30px; color: #333;")
 
-        # Información del usuario
+        # Información de la empresa activa y del usuario (texto de API escapado).
+        name = escape(str(user_name))
+        role = escape(str(user_role))
+        area = escape(str(user_area if user_area is not None else "Sin área asignada"))
+        company = escape(str(user_company)) if user_company else ""
+        company_line = f"<p><b>Empresa activa: {company}</b></p>" if company else ""
+        admin_line = " | Administración global" if global_admin else ""
         self.user_info_label = QLabel(
-            f"<h2>Bienvenido, <span style='color: #8BC34A;'>{user_name}</span></h2>"
-            f"<p>Área: {user_area} | Rol: {user_role}</p>"
+            f"<h2>Bienvenido, <span style='color: #8BC34A;'>{name}</span></h2>"
+            f"{company_line}<p>Área: {area} | Rol: {role}{admin_line}</p>"
         )
+        self.user_info_label.setWordWrap(True)
 
         # Botón cerrar sesión
         self.btn_logout = QPushButton(" Cerrar Sesión")
