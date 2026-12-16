@@ -34,3 +34,30 @@ Las diez pruebas simuladas originales pasaron en el entorno del usuario. La prue
 - 13 pruebas del cliente aprobadas en el entorno de preparación: las 10 originales adaptadas y 3 nuevas (preparación de Bearer con netrc simulado, verificación de sesión y rechazo de sesión inconsistente). Sintaxis comprobada. Pruebas reales con PyQt6 y FastAPI pendientes en el entorno del usuario.
 
 Esta actualización no modifica FastAPI, Railway, las bases de datos ni la duración de los JWT. Si persiste un 401, registrar el mensaje exacto de la interfaz y el método, ruta y estado HTTP de la terminal Uvicorn, sin contraseñas ni tokens.
+
+## Pasos 31.5 y 31.6 — Cambio de empresa y cierre local de sesión
+
+Base de integración: commit dc6d82c. El usuario confirmó el funcionamiento visual del Login y Personal tras la corrección y 13/13 pruebas en Windows. El primer resultado con dos fallos correspondía a la versión anterior de las pruebas.
+
+- El botón Cambiar empresa se muestra si la sesión recibió más de una empresa. Se consulta GET /login/companies y se presentan solo destinos distintos de la empresa activa, usando un menú con la paleta de Qt. No se codifican empresas ni roles de destino en la interfaz.
+- POST /login/switch-company usa el JWT de origen y el identificador elegido. Se valida la identidad y la empresa de destino con GET /login/me antes de construir y activar un menú nuevo. Un cambio fallido no reemplaza el contexto; se vuelve a verificar la sesión de origen.
+- Login conserva la propiedad de la sesión, incluidos los menús que reconstruyen los controladores al regresar. El contexto es un diccionario compatible con los controladores existentes. Al sustituirlo o cerrar sesión se retiran el token y las autorizaciones de la instancia anterior; un menú que intente reutilizarla no se activa.
+- Cerrar sesión regresa al Login sin terminar QApplication. No existe un endpoint de logout en el contrato actual: el descarte local no revoca en el servidor JWT previamente emitidos.
+- El menú verifica GET /login/me antes de abrir módulos y de iniciar cambios de empresa. Si ese endpoint devuelve 401/403 o un contexto inconsistente, vuelve a Login. Los errores de red no se confunden con una revocación. Un temporizador de 15 segundos consulta exp localmente para cerrar la sesión expirada mientras el menú está visible; no valida firmas, no autoriza y no sustituye la verificación del servidor.
+- Las transiciones desde el menú se bloquean si se detectan otras ventanas visibles o QThreads de controladores conocidos en ejecución. Personal evita nuevas solicitudes desde una ventana cerrada o un contexto sin token, y evita regresar mientras se cargan las áreas. Los demás controladores aún conservan sus mecanismos anteriores de solicitudes y copia de tokens: no se afirma que todas las tareas internas puedan cancelarse, ni que la revocación sea centralizada dentro de cada módulo. Esa adaptación sigue pendiente en las fases por módulo. No realizar operaciones reales con los módulos sin revisar.
+- Las solicitudes de autenticación siguen siendo síncronas y conservan sus límites de tiempo. No se alteran los permisos de FastAPI, JWT, Railway ni PostgreSQL.
+
+Validación de preparación: 21/21 pruebas del cliente con HTTP simulado (13 previas y 8 nuevas) y compilación sintáctica. PyQt6 no disponible en el entorno de preparación: pendiente validar la navegación real en Windows. Probar cambio TEICO/LECE, retorno a menú tras Personal y cierre de sesión/reingreso, sin escrituras. Las 16 pruebas de backend fueron aprobadas anteriormente y no se repitieron para esta entrega.
+
+## Optimización del selector empresarial (31.5)
+
+Se sustituye el botón que consultaba `/login/me` y `/login/companies` antes de abrir un QMenu por un QComboBox integrado en el encabezado. La lista se obtiene del contexto validado en el último login o cambio empresarial; abrir el selector no genera solicitudes HTTP. Puede estar desactualizada: no es una fuente de autorización. Seleccionar una empresa distinta inicia un QThread con POST `/login/switch-company` y GET `/login/me` para el nuevo token. Si se rechaza el cambio, se revalida la sesión de origen antes de decidir si se conserva o se cierra. La interfaz mantiene el nombre de la empresa activa mientras aparece el estado de carga; durante la transición se deshabilitan selector, tarjetas y cierre de sesión y se impide cerrar la ventana del menú. Se conservan los controles de tareas/ventanas pendientes y el ciclo de sesión existente. No se modifica la autenticación ni la duración del JWT. Las 21 pruebas de AuthClient anteriores se ejecutaron correctamente; la sintaxis de ambos archivos fue comprobada. No se ha ejecutado la GUI ni medido la latencia real; la integración del hilo y señal requiere prueba visual.
+
+
+## Refinamiento visual del menú
+
+Se reorganiza `MainMenuUI` en dos filas: identidad y datos de sesión arriba, selector de empresa y cierre de sesión abajo. La empresa aparece una sola vez. En sesiones de una sola empresa se muestra el nombre como texto, sin selector interactivo. Se conserva el contrato de `MenuAdmin`, las tarjetas autorizadas y el cambio asíncrono mediante QThread. El rediseño no modifica las peticiones HTTP ni la autorización.
+
+El menú adopta colores según la paleta de Qt, una grilla de hasta cuatro columnas y estados visibles de foco, espera y deshabilitación. Se conserva la foto de perfil, con iniciales como alternativa. La guía de diseño para los siguientes módulos está en `docs/ui_ux/guia_diseno.md`.
+
+Validación de esta entrega: sintaxis y revisión de compatibilidad del controlador. La presentación real en PyQt6 debe verificarse en el equipo de desarrollo; no se midió latencia.

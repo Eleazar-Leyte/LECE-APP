@@ -1,10 +1,32 @@
 """Cliente de autenticación Desktop para el contrato multiempresa de FastAPI."""
 
 import requests
+import base64
+import json
+import time
 
 
 class AuthError(Exception):
     """Error seguro para mostrar al usuario, sin datos de la petición."""
+    def __init__(self, message, status_code=None):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class SessionInvalidError(AuthError):
+    """El contexto activo no coincide con la sesión validada."""
+
+
+class SessionContext(dict):
+    """Diccionario compatible con los controladores; propietario fuera de las claves."""
+    def __init__(self, data, owner):
+        super().__init__(data)
+        self.owner = owner
+
+    def invalidate(self):
+        self.pop("access_token", None)
+        self.pop("empresas", None)
+
 
 
 class BearerAuth(requests.auth.AuthBase):
@@ -51,7 +73,7 @@ class AuthClient:
         self._post = post if post is not None else requests.post
         self._get = get if get is not None else requests.get
 
-    def _request(self, path, *, data=None, json=None, token=None, method="POST", stage="Login"):
+    def _request(self, path, *, data=None, json=None, token=None, method="POST", stage="Login", expect_list=False):
         kwargs = {"timeout": (5, 15), "allow_redirects": False}
         if data is not None:
             kwargs["data"] = data
@@ -70,12 +92,16 @@ class AuthClient:
             raise AuthError("No se pudo completar la solicitud de autenticación.") from None
 
         if response.status_code != 200:
-            raise AuthError(safe_http_error(response, stage))
+            raise AuthError(safe_http_error(response, stage), response.status_code)
 
         try:
             payload = response.json()
         except ValueError:
             raise AuthError("El servidor devolvió una respuesta no válida.") from None
+        if expect_list:
+            if not isinstance(payload, list):
+                raise AuthError("La lista de empresas no tiene el formato esperado.")
+            return payload
         if not isinstance(payload, dict) or (method == "POST" and type(payload.get("requires_empresa_selection")) is not bool):
             raise AuthError("La respuesta de autenticación no tiene el formato esperado.")
         return payload
@@ -91,14 +117,47 @@ class AuthClient:
         return self._request("/login/select-company", json={"empresa_id": empresa_id},
                              token=selection_token, stage="Selección empresarial")
 
+    def _context_token(self, context):
+        if (not _nonempty_text(context.get("access_token"))
+                or context.get("api_base_url", self.base_url) != self.base_url):
+            raise SessionInvalidError("La sesión local no es válida.")
+        return context["access_token"]
+
+    def list_companies(self, context):
+        companies = self._request("/login/companies", token=self._context_token(context),
+                                  method="GET", stage="Consulta de empresas", expect_list=True)
+        return _companies({"empresas": companies})
+
+    def switch_company(self, context, empresa_id):
+        if not _positive_id(empresa_id) or empresa_id == context.get("empresa_id"):
+            raise AuthError("Selecciona una empresa diferente y válida.")
+        data = self._request("/login/switch-company", json={"empresa_id": empresa_id},
+                             token=self._context_token(context), stage="Cambio de empresa")
+        candidate = build_session(data, empresa_id)
+        if (candidate["id"], candidate["username"]) != (context["id"], context["username"]):
+            raise AuthError("El cambio de empresa devolvió una identidad distinta.")
+        self.verify_session(candidate)
+        return candidate
+
     def verify_session(self, context):
-        info = self._request("/login/me", token=context["access_token"],
+        info = self._request("/login/me", token=self._context_token(context),
                              method="GET", stage="Verificación de sesión")
         for field in ("id", "username", "rol", "empresa_id", "es_admin_global", "id_area"):
             if field not in info or info[field] != context[field]:
-                raise AuthError("La sesión verificada no coincide con el contexto recibido.")
+                raise SessionInvalidError("La sesión verificada no coincide con el contexto recibido.")
         context["api_base_url"] = self.base_url
         return context
+
+
+def token_expired_for_ui(token, now=None):
+    """Lectura de exp exclusivamente para UX; no valida firmas ni autoriza acceso."""
+    try:
+        part = token.split(".")[1]
+        payload = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        exp = payload.get("exp")
+        return type(exp) in (int, float) and (time.time() if now is None else now) >= exp
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+        return False
 
 
 def _positive_id(value):

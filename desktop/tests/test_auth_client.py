@@ -1,10 +1,12 @@
 """Pruebas del cliente Desktop sin Qt ni acceso a bases de datos."""
 import copy
+import base64
+import json
 import unittest
 from unittest.mock import Mock, patch
 
 import requests
-from desktop.modules.login.auth_client import AuthClient, AuthError, BearerAuth, build_session, selection_options
+from desktop.modules.login.auth_client import AuthClient, AuthError, BearerAuth, SessionContext, SessionInvalidError, token_expired_for_ui, build_session, selection_options
 
 
 def company(ident=1, role="Admin", area=None):
@@ -157,6 +159,98 @@ class AuthClientTests(unittest.TestCase):
         self.client._get.return_value = response({"id": 99})
         with self.assertRaises(AuthError):
             self.client.verify_session(context)
+
+    def test_list_companies_uses_active_access_token(self):
+        context = build_session(access())
+        self.client._get = Mock(return_value=response([company(), company(2)]))
+        result = self.client.list_companies(context)
+        self.assertEqual([c["empresa_id"] for c in result], [1, 2])
+        args, kwargs = self.client._get.call_args
+        self.assertTrue(args[0].endswith("/login/companies"))
+        self.assertEqual(requests.Request("GET", args[0], auth=kwargs["auth"]).prepare().headers["Authorization"], "Bearer token-acceso-ficticio")
+
+    def test_list_companies_rejects_invalid_shape(self):
+        for payload in ({"empresas": [company()]}, [company(), company()], []):
+            self.client._get = Mock(return_value=response(payload))
+            with self.subTest(payload=payload), self.assertRaises(AuthError):
+                self.client.list_companies(build_session(access()))
+
+    def test_switch_validates_new_token_and_preserves_old_context(self):
+        old = build_session(access())
+        previous = copy.deepcopy(old)
+        new = access(2, role="Personal Técnico", area=1, global_admin=False)
+        new["access_token"] = "token-destino-ficticio"
+        expected = build_session(new)
+        self.post.return_value = response(new)
+        self.client._get = Mock(return_value=response({k: expected[k] for k in (
+            "id", "username", "rol", "empresa_id", "es_admin_global", "id_area")}))
+        result = self.client.switch_company(old, 2)
+        self.assertEqual(old, previous)
+        self.assertEqual(result["empresa_id"], 2)
+        self.assertEqual(result["rol"], "Personal Técnico")
+        self.assertEqual(result["access_token"], "token-destino-ficticio")
+        args, kwargs = self.post.call_args
+        self.assertTrue(args[0].endswith("/login/switch-company"))
+        self.assertEqual(kwargs["json"], {"empresa_id": 2})
+        self.assertEqual(requests.Request("POST", args[0], auth=kwargs["auth"]).prepare().headers["Authorization"], "Bearer token-acceso-ficticio")
+        args, kwargs = self.client._get.call_args
+        self.assertEqual(requests.Request("GET", args[0], auth=kwargs["auth"]).prepare().headers["Authorization"], "Bearer token-destino-ficticio")
+
+    def test_failed_switch_does_not_replace_context(self):
+        old = build_session(access())
+        previous = copy.deepcopy(old)
+        for status in (401, 403, 503):
+            self.post.return_value = response({}, status)
+            with self.subTest(status=status), self.assertRaises(AuthError) as error:
+                self.client.switch_company(old, 2)
+            self.assertEqual(error.exception.status_code, status)
+            self.assertEqual(old, previous)
+        self.post.return_value = response(access(2))
+        self.client._get = Mock(return_value=response({}, 401))
+        with self.assertRaises(AuthError):
+            self.client.switch_company(old, 2)
+        self.assertEqual(old, previous)
+
+    def test_switch_rejects_wrong_identity_or_company(self):
+        old = build_session(access())
+        self.post.return_value = response(access(1))
+        with self.assertRaises(AuthError):
+            self.client.switch_company(old, 2)
+        data = access(2)
+        data["user_info"]["id"] = 99
+        self.post.return_value = response(data)
+        with self.assertRaises(AuthError):
+            self.client.switch_company(old, 2)
+        self.post.reset_mock()
+        for target in (1, 0, True, "2"):
+            with self.assertRaises(AuthError):
+                self.client.switch_company(old, target)
+        self.post.assert_not_called()
+
+    def test_context_invalidation_keeps_previous_session_unusable(self):
+        owner = object()
+        context = SessionContext(build_session(access()), owner)
+        self.assertIs(context.owner, owner)
+        self.assertNotIn("owner", context)
+        context.invalidate()
+        self.assertNotIn("access_token", context)
+        self.assertNotIn("empresas", context)
+        with self.assertRaises(SessionInvalidError):
+            self.client.list_companies(context)
+
+    def test_wrong_base_is_rejected_before_http(self):
+        context = build_session(access())
+        context["api_base_url"] = "https://otro.example"
+        with self.assertRaises(SessionInvalidError):
+            self.client.switch_company(context, 2)
+        self.post.assert_not_called()
+
+    def test_expiry_hint_is_only_local(self):
+        payload = base64.urlsafe_b64encode(json.dumps({"exp": 100}).encode()).decode().rstrip("=")
+        token = f"header.{payload}.signature"
+        self.assertFalse(token_expired_for_ui(token, now=99))
+        self.assertTrue(token_expired_for_ui(token, now=100))
+        self.assertFalse(token_expired_for_ui("invalid", now=100))
 
 
 if __name__ == "__main__":

@@ -1,9 +1,9 @@
 """Login multiempresa: la selección vive en la misma ventana."""
 import os
 from dotenv import load_dotenv
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QLabel, QComboBox, QPushButton, QLineEdit
-from desktop.modules.login.auth_client import AuthClient, AuthError, build_session, selection_options
+from PyQt6.QtCore import Qt, QThread, QTimer
+from PyQt6.QtWidgets import QLabel, QComboBox, QPushButton, QLineEdit, QApplication
+from desktop.modules.login.auth_client import AuthClient, AuthError, SessionContext, build_session, selection_options
 from desktop.modules.login.login_ui import LoginUI
 from desktop.modules.menu_admin import MenuAdmin
 
@@ -16,6 +16,7 @@ class Login:
         self.usuario_actual = None
         self.menu_controller = None
         self._busy = False
+        self._retired_controllers = []
         self._selection_token = None
         self.auth_client = AuthClient(os.getenv("API_URL", "http://localhost:8000"))
         self.api_url = f"{self.auth_client.base_url}/login"
@@ -105,6 +106,10 @@ class Login:
     def aurhenticate_api(self):
         if self._busy:
             return
+        self._prune_retired()
+        if self._retired_controllers:
+            self.login.error_mesage.setText("Espera a que terminen las tareas de la sesión anterior.")
+            return
         self._set_busy(True)
         self.login.error_mesage.clear()
         self.usuario_actual = None
@@ -161,6 +166,87 @@ class Login:
         # Verificación real del Bearer antes de abrir una ventana protegida.
         self.auth_client.verify_session(context)
         self._selection_token = None
-        self.menu_controller = MenuAdmin(context)
-        self.usuario_actual = context
+        self._install_context(context)
         self.login.close()
+
+    def is_current(self, context):
+        return self.usuario_actual is context and bool(context.get("access_token"))
+
+    def _install_context(self, data):
+        # Construir antes de sustituir la sesión: un fallo de UI conserva la anterior.
+        context = SessionContext(data, self)
+        menu = MenuAdmin(context, activate=False)
+        old_context = self.usuario_actual
+        self.usuario_actual = context
+        menu.activate()
+        if old_context is not None and old_context is not context:
+            old_context.invalidate()
+
+    def register_menu(self, menu):
+        """También lo llaman los menús recreados por los módulos heredados."""
+        if not self.is_current(menu.usuario_actual):
+            return False
+        old = self.menu_controller
+        self.menu_controller = menu
+        if old is not None and old is not menu:
+            controller = getattr(old, "win", None)
+            if controller is not None:
+                self._retired_controllers.append(controller)
+            old.deactivate()
+            QTimer.singleShot(0, self._prune_retired)
+        return True
+
+    @staticmethod
+    def _running_worker(controller):
+        # Los controladores existentes guardan sus QThreads en atributos o listas.
+        def running(value, depth=0):
+            if isinstance(value, QThread):
+                try:
+                    return value.isRunning()
+                except RuntimeError:
+                    return False
+            if depth < 2 and isinstance(value, (list, tuple, set, dict)):
+                values = value.values() if isinstance(value, dict) else value
+                return any(running(item, depth + 1) for item in values)
+            return False
+        return any(running(value) for value in vars(controller).values())
+
+    def _prune_retired(self):
+        self._retired_controllers[:] = [c for c in self._retired_controllers
+                                        if self._running_worker(c)]
+
+    def can_transition(self, menu):
+        """No cambiar de sesión con otras ventanas o tareas conocidas abiertas."""
+        if menu is not self.menu_controller or not self.is_current(menu.usuario_actual):
+            return False
+        self._prune_retired()
+        if self._retired_controllers:
+            return False
+        controller = getattr(menu, "win", None)
+        if controller is not None and self._running_worker(controller):
+            return False
+        return not any(w is not menu.ui and w.isVisible() and w.isWindow()
+                       and w.windowType() not in (Qt.WindowType.ToolTip, Qt.WindowType.Popup)
+                       for w in QApplication.topLevelWidgets())
+
+    def switch_session(self, menu, data):
+        if not self.can_transition(menu):
+            raise AuthError("Cierra las ventanas y espera a que terminen las tareas antes de cambiar de empresa.")
+        self._install_context(data)
+
+    def end_session(self, menu, message=""):
+        if menu is not self.menu_controller or not self.is_current(menu.usuario_actual):
+            return
+        context = self.usuario_actual
+        self.usuario_actual = None
+        self.menu_controller = None
+        context.invalidate()
+        self._cancel_selection()
+        self.login.ln_user.clear()
+        self.login.show()
+        self.login.raise_()
+        self.login.activateWindow()
+        self.login.ln_user.setFocus()
+        self.login.error_mesage.setText(message)
+        menu.deactivate()
+
